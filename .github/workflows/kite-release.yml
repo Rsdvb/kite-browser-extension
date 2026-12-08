@@ -67,7 +67,7 @@ jobs:
 
           Install: unzip kite-browser-connector-$NAME-chrome.zip (or -edge.zip), open chrome://extensions
           or edge://extensions, turn on Developer mode, choose Load unpacked and pick the folder. Then
-          in Kite: Settings > Browser > Register. See README.md."
+          in Kite: Settings > Browser > Register host. See README.md."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-release/* --clobber
           else

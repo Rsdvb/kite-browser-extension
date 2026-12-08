@@ -11,7 +11,7 @@
 
 1. 从[最新发布](https://github.com/Rsdvb/kite-browser-extension/releases/latest)下载 `kite-browser-connector-<版本>-chrome.zip`（Edge 用 `-edge.zip`），解压到一个长期保留的文件夹。
 2. 打开 `chrome://extensions`（或 `edge://extensions`），开启**开发者模式**，点**加载已解压的扩展程序**，选这个文件夹。
-3. 在纸鸢里打开 设置 › 浏览器，选扩展方式，点**注册**。它只写纸鸢自己的宿主 `io.github.rsdvb.kite`，不碰 Kettu 的。
+3. 在纸鸢里打开 设置 › 浏览器，选**桌面扩展**，点**注册宿主**。它只写纸鸢自己的宿主 `io.github.rsdvb.kite`，不碰 Kettu 的。
 
 更新：把新版本解压覆盖到同一个文件夹，再在扩展页点这个扩展的重新加载。发布里还附有同一 ID 签名的 `.crx`，供能安装 crx 的浏览器或策略使用；Windows 和 macOS 上的 Chrome、Edge 只允许以“加载已解压”的方式安装商店以外的扩展。
 

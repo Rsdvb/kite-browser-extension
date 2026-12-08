@@ -18,7 +18,7 @@ its own extension ID and host name, so it and Kettu's can be installed side by s
    into a folder you keep.
 2. Open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**, choose
    **Load unpacked** and pick that folder.
-3. In Kite, open Settings › Browser, pick the extension engine and choose **Register**, which writes
+3. In Kite, open Settings › Browser, choose **Desktop extension** and **Register host**, which writes
    Kite's Native Messaging host (`io.github.rsdvb.kite`) for your browsers. It never touches Kettu's.
 
 Updating: unzip the new release over the same folder and click the extension's reload button on the
