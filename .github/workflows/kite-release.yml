@@ -1,0 +1,75 @@
+# Kite: builds the extension on a tag (v<upstream>-kite.<n>, as kite/brand.mjs names the version)
+# and publishes a GitHub release with the zips and, when the CRX_PRIVATE_KEY secret is set, a
+# signed .crx. See KITE.md.
+name: Kite release
+
+on:
+  push:
+    tags: ['v*-kite.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to (re)publish
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build:release
+      - name: Check the tag names the version built
+        run: |
+          name=$(node -p 'require("./dist/manifest.json").version_name')
+          if [ "v$name" != "$TAG" ]; then
+            echo "Tag $TAG does not match the built version v$name" >&2
+            exit 1
+          fi
+          echo "NAME=$name" >> "$GITHUB_ENV"
+      - name: Pack the signed .crx
+        env:
+          CRX_PRIVATE_KEY: ${{ secrets.CRX_PRIVATE_KEY }}
+        run: |
+          if [ -z "$CRX_PRIVATE_KEY" ]; then
+            echo "CRX_PRIVATE_KEY is not set; publishing the zips only"
+            exit 0
+          fi
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$CRX_PRIVATE_KEY" > "$key"
+          node kite/crx.mjs "dist-release/kite-browser-connector-$NAME-chrome.zip" "$key" \
+            "dist-release/kite-browser-connector-$NAME.crx"
+      - name: Checksums
+        working-directory: dist-release
+        run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="Kite (纸鸢) browser connector $NAME, built from Kettu's browser extension (AGPL-3.0).
+
+          Extension ID: mbbblhjfgcijakchiflmbiehekacgogl · Native Messaging host: io.github.rsdvb.kite
+
+          Install: unzip kite-browser-connector-$NAME-chrome.zip (or -edge.zip), open chrome://extensions
+          or edge://extensions, turn on Developer mode, choose Load unpacked and pick the folder. Then
+          in Kite: Settings > Browser > Register. See README.md."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist-release/* --clobber
+          else
+            gh release create "$TAG" dist-release/* --title "$NAME" --notes "$notes" --latest
+          fi
