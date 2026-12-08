@@ -11,25 +11,27 @@ import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
+// Kite: the hooks into Kite's brand (KITE.md).
+import * as kite from '../kite/brand.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
+const kiteVersion = kite.version(pkg.version)
 const args = new Set(process.argv.slice(2))
 const isStore = args.has('--store')
 const isRelease = args.has('--release')
 const isProductionBundle = isStore || isRelease
 
-// Public SPKI key for unpacked local development only (no private key is stored anywhere).
-// Derived extension ID: icabonnjfbldjdjdlidaagfclkhgakhe
-const DEV_PUBLIC_KEY =
-  'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtFrh2hCX6N/Fo8BIgZaV0dNtwboWJCUQi4GPQspjOFEOeZJ5NBLWR9oP51fK/igudi73ZafSzU2txMEz5WuQjcBXhvFbtFQIAoDmBdshncgAHlAcGvn3jb02i8+8UMCKlqLJca4wuex2NFqGAgq9+VkH83wBbhr0L3kFgpp98oEdDhcBcsBdZH0kJzobYcXAaGKgc7ITUSPvs1ZbzTJTrZ1TSFXc4oZxXwdWvmz+cjZ/2yR+edy+p/xKvF6HMK5UFChZM1Yp6UbjXxwMqol9LtGuxC2qOAqqOiKd/ZbCSEQ7SWt5/p+5SmxC3mPp94iyhZyyKgkPdY7WQ7h2T7qwYwIDAQAB'
+// Kite: the public SPKI key of Kite's extension key pair (kite/brand.mjs).
+const DEV_PUBLIC_KEY = kite.PUBLIC_KEY
 
 function buildManifest(includeDevKey) {
   const manifest = {
     manifest_version: 3,
     name: '__MSG_extName__',
     description: '__MSG_extDescription__',
-    version: pkg.version,
+    version: kiteVersion.manifest,
+    version_name: kiteVersion.name,
     default_locale: 'en',
     minimum_chrome_version: '116',
     icons: {
@@ -64,6 +66,12 @@ async function bundleTo(outDir, includeDevKey) {
   rmSync(outDir, { recursive: true, force: true })
   mkdirSync(outDir, { recursive: true })
   cpSync(path.join(root, 'public'), outDir, { recursive: true })
+  // Kite: its icons and branded store copy over Kettu's.
+  cpSync(path.join(kite.KITE_DIR, 'icons'), path.join(outDir, 'icons'), { recursive: true })
+  for (const lang of ['en', 'zh_CN']) {
+    const file = path.join(outDir, '_locales', lang, 'messages.json')
+    writeFileSync(file, kite.brandMessages(readFileSync(file, 'utf8')), 'utf8')
+  }
 
   await build({
     entryPoints: {
@@ -77,17 +85,25 @@ async function bundleTo(outDir, includeDevKey) {
     target: 'chrome116',
     sourcemap: !isProductionBundle,
     minify: isProductionBundle,
+    plugins: [kite.brandPlugin(root)],
     define: {
-      __KETTU_EXT_VERSION__: JSON.stringify(pkg.version),
+      __KETTU_EXT_VERSION__: JSON.stringify(kiteVersion.name),
     },
   })
 
-  cpSync(path.join(root, 'src', 'popup', 'popup.html'), path.join(outDir, 'popup.html'))
+  writeFileSync(
+    path.join(outDir, 'popup.html'),
+    kite.brandText(readFileSync(path.join(root, 'src', 'popup', 'popup.html'), 'utf8')),
+    'utf8',
+  )
   cpSync(path.join(root, 'src', 'popup', 'popup.css'), path.join(outDir, 'popup.css'))
   writeFileSync(
     path.join(outDir, 'manifest.json'),
     `${JSON.stringify(buildManifest(includeDevKey), null, 2)}\n`,
     'utf8',
+  )
+  kite.checkBundle(
+    ['background.js', 'popup.js', 'popup.html'].map((f) => readFileSync(path.join(outDir, f), 'utf8')),
   )
 }
 
@@ -99,7 +115,7 @@ if (isRelease) {
   const releaseDir = path.join(root, 'dist-release')
   mkdirSync(releaseDir, { recursive: true })
   for (const target of ['chrome', 'edge']) {
-    const zipPath = path.join(releaseDir, `kettu-browser-connector-${pkg.version}-${target}.zip`)
+    const zipPath = path.join(releaseDir, `${kite.ARCHIVE_PREFIX}-${kiteVersion.name}-${target}.zip`)
     rmSync(zipPath, { force: true })
     execFileSync('zip', ['-qr', zipPath, '.'], { cwd: distDir, stdio: 'inherit' })
     console.log(`Packaged direct-install ${target} archive -> ${zipPath}`)
@@ -109,7 +125,7 @@ if (isRelease) {
 if (isStore) {
   const storeDir = path.join(root, 'dist-store')
   mkdirSync(storeDir, { recursive: true })
-  const zipPath = path.join(storeDir, `kettu-browser-connector-${pkg.version}-store.zip`)
+  const zipPath = path.join(storeDir, `${kite.ARCHIVE_PREFIX}-${kiteVersion.name}-store.zip`)
   rmSync(zipPath, { force: true })
   execFileSync('zip', ['-qr', zipPath, '.'], { cwd: distDir, stdio: 'inherit' })
   console.log(`Packaged store upload archive -> ${zipPath}`)
